@@ -23,6 +23,47 @@ runs:
     - name: Drop the Microsoft apt sources
       shell: bash
       run: sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
+    # The ubuntu-26.04 image 20261207.23.1 (2026-12-09) came with no Ubuntu
+    # archive in its apt sources at all, so every mirror below failed in 0 s
+    # with "Unable to locate package". Show what the image has, and when no
+    # source names an Ubuntu archive, write the standard one for this release.
+    - name: Make sure apt has an Ubuntu archive
+      shell: bash
+      run: |
+        echo "Image: ${ImageOS:-?} ${ImageVersion:-?}"
+        ls -l /etc/apt/sources.list /etc/apt/sources.list.d/ 2>&1 || true
+        for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+          [ -f "$f" ] && { echo "== $f"; grep -vE '^\s*(#|$)' "$f" || true; }
+        done
+        ok=false
+        if grep -qsE '^(URIs: *|deb +(\[[^]]*\] +)?)https?://[^ ]*ubuntu' \
+          /etc/apt/sources.list /etc/apt/sources.list.d/*; then
+          ok=true
+        fi
+        # A mirror list that is not on disk delivers nothing either.
+        for m in $(grep -hosE 'mirror\+file:[^ ]+' /etc/apt/sources.list /etc/apt/sources.list.d/* | sed 's/^mirror+file://'); do
+          [ -s "$m" ] && ok=true
+        done
+        grep -qsiE '^Enabled: *no' /etc/apt/sources.list.d/ubuntu.sources && ok=false
+        if $ok; then
+          echo 'An Ubuntu archive is configured.'
+        else
+          . /etc/os-release
+          echo "No Ubuntu archive configured; writing one for $VERSION_CODENAME."
+          printf '%s\n' \
+            'Types: deb' \
+            'URIs: http://archive.ubuntu.com/ubuntu' \
+            "Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports" \
+            'Components: main restricted universe multiverse' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+            '' \
+            'Types: deb' \
+            'URIs: http://security.ubuntu.com/ubuntu' \
+            "Suites: $VERSION_CODENAME-security" \
+            'Components: main restricted universe multiverse' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' |
+            sudo tee /etc/apt/sources.list.d/ubuntu.sources
+        fi
     # An apt mirror that serves 3 to 5 minutes a package, or hangs after the
     # InRelease files, held two mediapipe_flutter jobs until their limits
     # (2026-10-22). Every apt call after this step retries and gives up on a

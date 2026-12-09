@@ -71,6 +71,7 @@ class ObjectDetector {
     bool useCompiledModel = false,
     Set<Accelerator> accelerators = const {Accelerator.gpu, Accelerator.cpu},
     Precision precision = Precision.fp32,
+    ObjectModels? models,
   }) async {
     final detector = ObjectDetector();
     await detector.initialize(
@@ -79,9 +80,23 @@ class ObjectDetector {
       useCompiledModel: useCompiledModel,
       accelerators: accelerators,
       precision: precision,
+      models: models,
     );
     return detector;
   }
+
+  /// The model files [initialize] loads for these options, in load order.
+  ///
+  /// Use it to download exactly what a configuration needs ahead of time:
+  ///
+  /// ```dart
+  /// final models = ObjectModels.download();
+  /// await models.download(ObjectDetector.modelFilesFor());
+  /// await detector.initialize(models: models);
+  /// ```
+  static List<String> modelFilesFor({
+    ObjectDetectionModel model = ObjectDetectionModel.efficientDetLite0,
+  }) => [_nameFor(model)];
 
   _ObjectDetectorWorker? _worker;
 
@@ -107,6 +122,12 @@ class ObjectDetector {
   /// the forward-looking API: the interpreter GPU/Metal/CoreML delegates are
   /// deprecated in `flutter_litert` and slated for removal in 4.0.0.
   ///
+  /// [models] says where the model files come from. Null uses
+  /// [ObjectModels.bundled]: the files the app bundled with
+  /// `dart run object_detection:download_models`. Only the file this
+  /// configuration needs ([modelFilesFor]) is loaded. A file that cannot be
+  /// loaded throws an [ObjectModelException].
+  ///
   /// Example:
   /// ```dart
   /// // Default: Interpreter + platform delegate.
@@ -127,6 +148,7 @@ class ObjectDetector {
     bool useCompiledModel = false,
     Set<Accelerator> accelerators = const {Accelerator.gpu, Accelerator.cpu},
     Precision precision = Precision.fp32,
+    ObjectModels? models,
   }) async {
     if (isReady) {
       throw StateError('ObjectDetector already initialized');
@@ -135,19 +157,12 @@ class ObjectDetector {
     final worker = _ObjectDetectorWorker();
 
     try {
-      final modelPath =
-          'packages/object_detection/assets/models/${_nameFor(model)}';
-      final labelsPath =
-          'packages/object_detection/assets/models/$_labelMapAsset';
-
-      final results = await Future.wait([
-        rootBundle.load(modelPath),
-        rootBundle.load(labelsPath),
-      ]);
+      _registerModelLicences();
+      final provider = models ?? ObjectModels.bundled();
+      final modelBytes = await provider.load(_nameFor(model));
 
       await worker.initialize(
-        modelBytes: results[0].buffer.asUint8List(),
-        labelsBytes: results[1].buffer.asUint8List(),
+        modelBytes: modelBytes,
         model: model,
         performanceConfig: performanceConfig,
         useCompiledModel: useCompiledModel,
@@ -542,7 +557,6 @@ class ObjectDetector {
 
     try {
       final modelBytes = data.modelBytes.materialize().asUint8List();
-      final labelsBytes = data.labelsBytes.materialize().asUint8List();
 
       final model = ObjectDetectionModel.values.firstWhere(
         (m) => m.name == data.modelName,
@@ -554,7 +568,6 @@ class ObjectDetector {
       core = _ObjectDetectorCore();
       await core.initializeFromBuffers(
         modelBytes: modelBytes,
-        labelsBytes: labelsBytes,
         model: model,
         performanceConfig: PerformanceConfig(
           mode: performanceMode,
@@ -648,7 +661,6 @@ class _ObjectDetectorWorker extends IsolateWorkerBase {
 
   Future<void> initialize({
     required Uint8List modelBytes,
-    required Uint8List labelsBytes,
     required ObjectDetectionModel model,
     required PerformanceConfig performanceConfig,
     required bool useCompiledModel,
@@ -661,7 +673,6 @@ class _ObjectDetectorWorker extends IsolateWorkerBase {
         _DetectionIsolateStartupData(
           sendPort: sendPort,
           modelBytes: TransferableTypedData.fromList([modelBytes]),
-          labelsBytes: TransferableTypedData.fromList([labelsBytes]),
           modelName: model.name,
           performanceModeName: performanceConfig.mode.name,
           numThreads: performanceConfig.numThreads,

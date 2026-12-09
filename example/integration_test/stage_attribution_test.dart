@@ -71,7 +71,7 @@ void main() {
       final mat = cv.imdecode(bytes, cv.IMREAD_COLOR);
 
       final itp = await Interpreter.fromAsset(
-        'packages/object_detection/assets/models/${testNameFor(model)}',
+        'assets/object_detection/models/${testNameFor(model)}',
         options: InterpreterFactory.create(const PerformanceConfig()).$1,
       );
       itp.allocateTensors();

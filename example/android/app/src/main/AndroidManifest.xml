@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- object_detection downloads its models at runtime when they are not
+         bundled (ObjectModels.download, bundledThenDownload); release builds
+         need this. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="example"
         android:name="${applicationName}"

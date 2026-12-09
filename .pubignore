@@ -46,7 +46,16 @@ app.*.map.json
 assets/screenshots/
 example/assets/
 
-# Reference model-card PDFs: not loaded at runtime, linked from the README.
+# Model files: they stay tracked in git (the web downloads them from
+# raw.githubusercontent.com at the models-v1 tag) but are no longer shipped in
+# the package. Apps get them with `dart run object_detection:download_models`
+# or ObjectModels.download(). The labels are compiled in (kObjectDetectionLabels).
+assets/models/
+
+# Web model-loading test harness (CI only).
+test_harness/
+
+# Generated API docs and any reference documents.
 doc/
 
 # Example Podfiles (gitignored; not needed in the published tarball).

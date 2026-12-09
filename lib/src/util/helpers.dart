@@ -187,20 +187,12 @@ cv.Mat testMatFromCameraFrame(CameraFrame frame, {int? maxDim}) =>
       frame.bytes,
     );
 
-/// Reads the bundled COCO labelmap (`labelmap.txt`) from package assets.
+/// Returns the COCO label map both models predict ([kObjectDetectionLabels]).
 ///
-/// Returns the list of label strings, indexable by class index. Some entries
-/// are placeholder `???` strings to keep alignment with the original COCO IDs.
-Future<List<String>> loadLabelMap() async {
-  final raw = await rootBundle.loadString(
-    'packages/object_detection/assets/models/$_labelMapAsset',
-  );
-  return raw
-      .split('\n')
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList(growable: false);
-}
+/// The list is indexable by class index. Some entries are placeholder `???`
+/// strings to keep alignment with the original COCO IDs. The labels are
+/// compiled into the package, so this never reads an asset or the network.
+Future<List<String>> loadLabelMap() async => kObjectDetectionLabels;
 
 /// Parses labelmap text content into a list of strings. Useful for tests and
 /// when label data has already been loaded from another source.

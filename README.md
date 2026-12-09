@@ -29,6 +29,14 @@ Flutter implementation of Google's [MediaPipe Object Detector](https://ai.google
 
 ## Quick Start
 
+The package ships no model files. From your app's root folder, bundle the
+models your code uses (see [Getting the models](#getting-the-models) for the
+other ways):
+
+```bash
+dart run object_detection:download_models
+```
+
 ```dart
 import 'package:object_detection/object_detection.dart';
 
@@ -50,20 +58,198 @@ Future main() async {
 
 Already have bytes (from a file or the network)? Use `detect(imageBytes)`. For live camera streams, use `detectFromCameraImage(...)` (keeps all OpenCV work off the UI thread, see below). For a pre-decoded `cv.Mat`, use `detectFromMat(mat)`.
 
+## Getting the models
+
+The package ships no model files. By default your app bundles the models it
+uses at build time, and `initialize()` reads them from the app's assets with no
+network at runtime. Runtime downloads are opt-in.
+
+| File | Size | Needed for | Licence |
+|------|------|------------|---------|
+| `efficientdet_lite0.tflite` | 13.8 MB | `ObjectDetectionModel.efficientDetLite0` (the default) | Apache 2.0 (trained on COCO) |
+| `efficientdet_lite2.tflite` | 23.1 MB | `ObjectDetectionModel.efficientDetLite2` | Apache 2.0 (trained on COCO) |
+
+`initialize()` loads only the file for the model you pick.
+`ObjectDetector.modelFilesFor(model: ...)` returns it, and
+`dart run object_detection:download_models --list` prints the table with
+SHA-256 sums. The 90 class names (`labelmap.txt` in 1.x) are compiled into the
+package as `kObjectDetectionLabels`, so there is no label file to fetch.
+
+The files come from the
+[`models-v1` release](https://github.com/hugocornellier/object_detection/releases/tag/models-v1),
+with both also on
+[Hugging Face](https://huggingface.co/hugocornellier/object_detection-models)
+as a backup host. Every file is checked against its SHA-256, whichever host
+served it.
+
+**A. Bundled, chosen for you (the default)**
+
+From your app's root folder:
+
+```bash
+dart run object_detection:download_models
+```
+
+The command scans your `lib/` for the object_detection API you use
+(`ObjectDetector`, `ObjectDetection`, `ObjectDetectionModel.efficientDetLite2`,
+...), prints what it found and why, downloads only those files into
+`assets/object_detection/models/` and adds that folder to your `pubspec.yaml`
+assets (`--no-pubspec` to skip). When a choice is not a constant (for example
+`model: userChoice`), it bundles every model that choice could need. The same
+happens for `ObjectDetector()` followed by `initialize(model: ...)` and for
+`ObjectDetection.create(model)`, whose model the scanner does not tie to the
+call: pass `--models` (B) there to bundle only one. Then:
+
+```dart
+final detector = await ObjectDetector.create(); // = models: ObjectModels.bundled()
+```
+
+Run the command again whenever you change which models your code uses.
+
+**B. Bundled, chosen by you**
+
+```bash
+dart run object_detection:download_models --models efficientdet_lite0.tflite
+# or every file:
+dart run object_detection:download_models --all
+```
+
+The runtime code is the same as A. Asking for a model that was not bundled
+throws an `ObjectModelException` with reason `notBundled`, whose message gives
+the exact command and `pubspec.yaml` line that add it.
+
+**C. Downloaded at runtime**
+
+No build step. The files are downloaded on first use (or when you call
+`download`), checked and cached in the app's support folder (browser storage
+on the web):
+
+```dart
+const model = ObjectDetectionModel.efficientDetLite2;
+final models = ObjectModels.download();
+final files = ObjectDetector.modelFilesFor(model: model);
+if ((await models.missing(files)).isNotEmpty) {
+  await models.download(files, onProgress: (p) {
+    print('${p.file}: ${(p.fraction * 100).round()}%'); // reaches 1.0
+  });
+}
+final detector = await ObjectDetector.create(model: model, models: models);
+// models.isAvailable(file), models.remove(file), models.clearCache()
+```
+
+Each host gets 3 attempts (backoff 1 s, 2 s, 4 s) for network errors,
+timeouts, HTTP 408, 429 and 5xx and wrong bytes; a 403 or 404 moves to the
+next host at once. `hosts:` replaces the default hosts; spread
+`ObjectModels.defaultHosts` to keep them as fallbacks:
+
+```dart
+ObjectModels.download(
+  hosts: ['https://models.example.com/object', ...ObjectModels.defaultHosts],
+  attemptsPerHost: 3,
+  timeout: const Duration(seconds: 30),
+);
+```
+
+A host is a base URL; the file name is appended to it. Your own host can serve
+any subset of the files: the SHA-256 check makes every host safe.
+
+**D. Some bundled, some downloaded, the rest excluded**
+
+Bundle Lite0 (`--models efficientdet_lite0.tflite`), download Lite2 only if
+the user picks it, and never fetch anything else:
+
+```dart
+final models = ObjectModels.bundledThenDownload(
+  allowedModels: {'efficientdet_lite2.tflite'},
+);
+final detector = await ObjectDetector.create(
+  model: ObjectDetectionModel.efficientDetLite2,
+  models: models,
+);
+```
+
+Bundled files are read from the assets; files in `allowedModels` are
+downloaded as in C. Anything else fails at once with reason `notAllowed`,
+without touching the network.
+
+**Your own source**
+
+```dart
+final models = ObjectModels.custom((file) => myStorage.read(file));
+final detector = await ObjectDetector.create(models: models);
+```
+
+The function gets a file name from the table above and returns its bytes
+(your own server with authentication, an expansion file, ...).
+`ObjectDetection.create(model, models: ...)` takes the same `models` argument.
+
+### Network notes for runtime downloads (C and D)
+
+- **Android:** release builds need
+  `<uses-permission android:name="android.permission.INTERNET"/>` in
+  `android/app/src/main/AndroidManifest.xml` (debug builds have it already).
+- **macOS:** a sandboxed app needs
+  `<key>com.apple.security.network.client</key><true/>` in both
+  `macos/Runner/DebugProfile.entitlements` and `Release.entitlements`.
+- **iOS, Linux, Windows:** nothing to add.
+- **Web:** hosts must send CORS headers. The web default hosts
+  (`raw.githubusercontent.com` and Hugging Face) do; GitHub release downloads
+  do not. (The detector itself uses OpenCV through FFI and does not run on the
+  web; the model loading API does.)
+
+Without network access the download fails with an `ObjectModelException`
+whose first line sums up every attempt (for example `GitHub 3x offline;
+Hugging Face 3x offline`) and then says what to fix. Bundle the models (A or
+B) for apps that must work offline.
+
+### Errors
+
+| Exception | When |
+|-----------|------|
+| `StateError` | `detect()` called before `initialize()`, or `initialize()` called twice |
+| `ObjectModelException` | A model file cannot be loaded. `reason` is a `ModelErrorReason` (`notBundled`, `notAllowed`, `offline`, `timeout`, `notFound`, `httpError`, `checksumMismatch`, `cacheWriteFailed`); `attempts` lists every host tried; `message` names the file and what to do |
+
 ## Models
 
-All TFLite models are sourced from Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector) framework. Google publishes no standalone model card for the EfficientDet-Lite object detectors, so the underlying [EfficientDet paper](https://arxiv.org/abs/1911.09070) is archived in [`doc/model_cards/`](doc/model_cards/):
+All TFLite models are sourced from Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector) framework. Google publishes no standalone model card for the EfficientDet-Lite object detectors; the architecture is described in the [EfficientDet paper](https://arxiv.org/abs/1911.09070):
 
-| Model | File | Input | Best For | Model Card |
-|-------|------|-------|----------|------------|
-| EfficientDet-Lite0 (default) | `efficientdet_lite0.tflite` | 320×320 | Balanced speed/accuracy | [efficientdet_paper.pdf](doc/model_cards/efficientdet_paper.pdf) · [arXiv 1911.09070](https://arxiv.org/abs/1911.09070) |
-| EfficientDet-Lite2 | `efficientdet_lite2.tflite` | 448×448 | Higher accuracy, slower | [efficientdet_paper.pdf](doc/model_cards/efficientdet_paper.pdf) · [arXiv 1911.09070](https://arxiv.org/abs/1911.09070) |
+| Model | File | Input | Best For | Paper |
+|-------|------|-------|----------|-------|
+| EfficientDet-Lite0 (default) | `efficientdet_lite0.tflite` | 320×320 | Balanced speed/accuracy | [arXiv 1911.09070](https://arxiv.org/abs/1911.09070) |
+| EfficientDet-Lite2 | `efficientdet_lite2.tflite` | 448×448 | Higher accuracy, slower | [arXiv 1911.09070](https://arxiv.org/abs/1911.09070) |
 
-`efficientdet_lite0.tflite` (13,836,895 bytes, SHA-256 `40338edf5ec70d43e318b0a716a84d4564cd1802759a7a07170c7e43796dbf58`) and `efficientdet_lite2.tflite` (23,096,891 bytes, SHA-256 `ad2abbf2b4e10585e15176fd7b5ef03c28dda959ae26fc142549fdd1814db91d`) are byte-identical to Google's official MediaPipe float32 v1 builds ([lite0](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite) · [lite2](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float32/1/efficientdet_lite2.tflite)). Both models are Apache 2.0 licensed.
+`efficientdet_lite0.tflite` (13,836,895 bytes, SHA-256 `40338edf5ec70d43e318b0a716a84d4564cd1802759a7a07170c7e43796dbf58`) and `efficientdet_lite2.tflite` (23,096,891 bytes, SHA-256 `ad2abbf2b4e10585e15176fd7b5ef03c28dda959ae26fc142549fdd1814db91d`) are byte-identical to Google's official MediaPipe float32 v1 builds ([lite0](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite) · [lite2](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float32/1/efficientdet_lite2.tflite)). Both models are Apache 2.0 licensed; see [Model sources and licences](#model-sources-and-licences).
 
 Both models output detections over 80 COCO classes (90 entries in the label
-map; some are placeholder `???` slots to keep alignment with the original
-COCO category IDs).
+map, `kObjectDetectionLabels`; some are placeholder `???` slots to keep
+alignment with the original COCO category IDs). Trained on COCO (annotations
+CC BY 4.0); see [Model sources and licences](#model-sources-and-licences).
+
+## Model sources and licences
+
+The Dart code in this package is Apache 2.0 (see [`LICENSE`](LICENSE)). Both models are Google MediaPipe builds of EfficientDet-Lite, also under Apache 2.0, and may be used commercially under its conditions. They were trained on COCO, which has its own terms (see below).
+
+| File | What it does | Original source (exact version) | Maker | Code licence | Weights licence | Training data and its terms | Commercial use | Our modifications | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|---|---|
+| `efficientdet_lite0.tflite` | Object detector, 320x320 (default) | https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite (float32, version 1) | Google LLC (MediaPipe; EfficientDet from [google/automl](https://github.com/google/automl)) | Apache-2.0 | Apache-2.0 (MediaPipe repository licence; Google publishes no model card for these) | COCO, 80 classes ([terms](https://cocodataset.org/#termsofuse): annotations CC BY 4.0, images under their own Flickr licences) | Yes (Apache-2.0 conditions) | None | `40338edf5ec70d43` |
+| `efficientdet_lite2.tflite` | Object detector, 448x448 | https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float32/1/efficientdet_lite2.tflite (float32, version 1) | Google LLC (as above) | Apache-2.0 | Apache-2.0 (as above) | COCO, as above | Yes (Apache-2.0 conditions) | None | `ad2abbf2b4e10585` |
+| Class names (`kObjectDetectionLabels`; `labelmap.txt` in the release) | COCO class names, 90 entries (10 are `???` placeholders that keep the original COCO category IDs) | The `labels.txt` file embedded in Google's `efficientdet_lite0.tflite` above | Google LLC (MediaPipe) | Apache-2.0 | n/a (not a model) | COCO category names | Yes (Apache-2.0 conditions) | Extracted and renamed (bytes unchanged); compiled into the package as a Dart constant | `f8803ef7900160c6` |
+
+Architecture: Mingxing Tan, Ruoming Pang, Quoc V. Le, "EfficientDet: Scalable and Efficient Object Detection", CVPR 2020, [arXiv 1911.09070](https://arxiv.org/abs/1911.09070).
+
+### What your app must do
+
+- Give your users a copy of the Apache License 2.0 and keep the attribution to Google LLC / MediaPipe. This package's [`NOTICE`](NOTICE) does both, and the package adds it to Flutter's licence page (`showLicensePage`, under "object_detection models") the first time it loads a model. Flutter collects each package's `LICENSE` file but not a file named `NOTICE`, so an app with its own licences screen should show the `NOTICE` there too.
+- **COCO:** the models were trained on COCO. The COCO annotations are licensed under CC BY 4.0 and the images remain under their own Flickr licences. This package ships no COCO images; crediting COCO, as the `NOTICE` does, is good practice.
+- If you modify a model file and redistribute it, Apache-2.0 section 4(b) requires a prominent notice that you changed it.
+
+### Where the files are hosted
+
+This package ships no model files on pub.dev. Each file is published unchanged as an asset of the [`models-v1` GitHub release](https://github.com/hugocornellier/object_detection/releases/tag/models-v1). The two `.tflite` files are also mirrored on Hugging Face at [hugocornellier/object_detection-models](https://huggingface.co/hugocornellier/object_detection-models), pinned to commit `a084a89865ea8a349ac8194533958362344b3f1d`. The class names are compiled into the package, so `labelmap.txt` is never downloaded. Whichever host a file comes from, the downloader and `dart run object_detection:download_models` check it against the SHA-256 in this package's built-in table.
+
+### Only the models you use
+
+An app gets only the models its code uses. `dart run object_detection:download_models` with no flags (`--auto`) scans your app's `lib/` code and bundles only those files; `--models a,b` and `--all` choose explicitly. At runtime, `initialize()` loads only the model you configured (Lite0 or Lite2).
 
 ## Bounding Boxes
 
@@ -270,7 +456,7 @@ directly between them. See the
 
 ## Background Processing
 
-All inference runs automatically in a background isolate: the UI thread is never blocked during anchor decoding, NMS, or label resolution. No special configuration is needed; `ObjectDetector` handles isolate management internally.
+All inference runs automatically in a background isolate: the UI thread is never blocked during anchor decoding, NMS, or label resolution. No special configuration is needed; `ObjectDetector` handles isolate management internally. The model bytes are loaded on the calling isolate (through `models`) and sent to the worker isolate as `TransferableTypedData`.
 
 ## Requirements
 

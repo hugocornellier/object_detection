@@ -4,7 +4,6 @@ part of '../../object_detection.dart';
 class _DetectionIsolateStartupData {
   final SendPort sendPort;
   final TransferableTypedData modelBytes;
-  final TransferableTypedData labelsBytes;
   final String modelName;
   final String performanceModeName;
   final int? numThreads;
@@ -19,7 +18,6 @@ class _DetectionIsolateStartupData {
   _DetectionIsolateStartupData({
     required this.sendPort,
     required this.modelBytes,
-    required this.labelsBytes,
     required this.modelName,
     required this.performanceModeName,
     required this.numThreads,
@@ -52,14 +50,14 @@ class _ObjectDetectorCore {
   /// interpreter path is in use.
   Set<Accelerator>? get activeAccelerators => _model?.activeAccelerators;
 
-  /// Initializes the model and label map from pre-loaded bytes.
+  /// Initializes the model from pre-loaded bytes. The label map is the
+  /// compiled-in [kObjectDetectionLabels].
   ///
   /// When [useCompiledModel] is true the LiteRT Next [CompiledModel] engine
   /// backs inference and [performanceConfig] is ignored (that knob only
   /// configures [Interpreter] delegates).
   Future<void> initializeFromBuffers({
     required Uint8List modelBytes,
-    required Uint8List labelsBytes,
     required ObjectDetectionModel model,
     PerformanceConfig performanceConfig = const PerformanceConfig(),
     bool useCompiledModel = false,
@@ -80,8 +78,7 @@ class _ObjectDetectorCore {
               performanceConfig: performanceConfig,
             );
       _inputBuffer = _model!.newInputBuffer();
-      final String labelText = utf8.decode(labelsBytes, allowMalformed: true);
-      _labels = parseLabelMap(labelText);
+      _labels = kObjectDetectionLabels;
     } catch (e) {
       _cleanupOnInitError();
       rethrow;

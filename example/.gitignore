@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Model files: fetched with `dart run object_detection:download_models`.
+assets/object_detection/models/*
+!assets/object_detection/models/.gitkeep

@@ -1,3 +1,92 @@
+## 2.0.0
+
+Choose how the models are obtained: bundled at build time (the default),
+downloaded at runtime, or from your own source.
+
+### Breaking
+
+* **The package no longer ships the model files.** `efficientdet_lite0.tflite`
+  and `efficientdet_lite2.tflite` (37 MB together) are no longer in the
+  pub.dev package. Before the first run, bundle the ones your app uses with
+  `dart run object_detection:download_models` (see "Getting the models" in
+  the README), or download them at runtime. Without either, `initialize()`
+  throws an `ObjectModelException` (reason `notBundled`) whose message gives
+  the command to run.
+* `ObjectDetector.create`, `ObjectDetector.initialize` and
+  `ObjectDetection.create` take a new `ObjectModels? models` argument. Null
+  (the default) means `ObjectModels.bundled()`: the files bundled in your
+  app's `assets/object_detection/models/`, with no network.
+* The class names are compiled into the package as `kObjectDetectionLabels`.
+  `loadLabelMap()` returns that list and no longer reads the
+  `labelmap.txt` asset, which the package no longer declares.
+* `ObjectDetection.create` reads the model through `models` instead of
+  `Interpreter.fromAsset('packages/object_detection/assets/models/...')`.
+  Code that loaded those package asset paths itself must load the bytes
+  through `ObjectModels` (or its own copy) and use
+  `ObjectDetection.createFromBuffer`.
+
+### New
+
+* `ObjectModels`, with four ways to get the files:
+  `ObjectModels.bundled()` (default), `ObjectModels.download()` (downloaded on
+  first use, SHA-256 checked and cached; `download(files, onProgress:)`,
+  `missing`, `isAvailable`, `remove`, `clearCache`),
+  `ObjectModels.bundledThenDownload(allowedModels: {...})` and
+  `ObjectModels.custom((file) => ...)`. `ObjectModels.files` lists every
+  file with its size and SHA-256; `ObjectModels.defaultHosts` the hosts.
+* `ObjectModelException` with a `ModelErrorReason` (`notBundled`,
+  `notAllowed`, `offline`, `timeout`, `notFound`, `httpError`,
+  `checksumMismatch`, `cacheWriteFailed`) and every attempt made.
+* `ObjectDetector.modelFilesFor(model: ...)`: the file a configuration loads.
+* `dart run object_detection:download_models`: with no flags it scans your
+  `lib/` and bundles only the models your code uses (`--auto`); `--models
+  a,b`, `--all`, `--list`, `--out`, `--force` and `--no-pubspec` choose
+  explicitly. It verifies every file and adds the asset folder to your
+  `pubspec.yaml`.
+* Only the model you configure is loaded (Lite0 or Lite2).
+* The model notices are added to Flutter's licence page (`showLicensePage`)
+  the first time a model is loaded.
+
+### Migration
+
+```bash
+# From your app's root folder: bundle the models your code uses.
+dart run object_detection:download_models
+```
+
+```dart
+// Unchanged: reads the bundled files.
+final detector = await ObjectDetector.create();
+
+// Or download at runtime instead of bundling:
+final models = ObjectModels.download();
+await models.download(ObjectDetector.modelFilesFor(), onProgress: (p) {
+  print('${(p.fraction * 100).round()}%');
+});
+final detector = await ObjectDetector.create(models: models);
+```
+
+Runtime downloads need the INTERNET permission in Android release builds and
+`com.apple.security.network.client` in sandboxed macOS apps. On the web the
+downloads come from `raw.githubusercontent.com` and Hugging Face, which send
+CORS headers.
+
+### Model sources and licences
+
+* **Model sources and licences are now documented.** The README has a new
+  "Model sources and licences" table and the package has a `NOTICE` file. Both
+  EfficientDet-Lite models are Google MediaPipe models under Apache 2.0, as
+  before; nothing about their licence changed. The table now also credits the
+  COCO training data (annotations CC BY 4.0) and records that `labelmap.txt`
+  is the label file embedded in Google's `efficientdet_lite0.tflite`. Apps that
+  bundle or download the models should show the `NOTICE` in their licences
+  screen.
+* The models themselves are unchanged (same bytes and SHA-256 as 1.x), now
+  hosted on the `models-v1` GitHub release with a Hugging Face mirror.
+* The EfficientDet paper PDF is no longer in the repository (arXiv's licence
+  does not cover redistribution); the README links
+  [arXiv 1911.09070](https://arxiv.org/abs/1911.09070) instead.
+
 ## 1.1.2
 
 * Ready for Flutter 3.50: the package analyzes clean again now that

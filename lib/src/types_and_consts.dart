@@ -330,7 +330,6 @@ class ImageTensor {
 
 const _modelNameLite0 = 'efficientdet_lite0.tflite';
 const _modelNameLite2 = 'efficientdet_lite2.tflite';
-const _labelMapAsset = 'labelmap.txt';
 
 /// The label map (90 entries, ordered by COCO class ID; some entries are
 /// "???" placeholders to keep ID alignment with the original COCO IDs).

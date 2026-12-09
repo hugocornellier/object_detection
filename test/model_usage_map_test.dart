@@ -1,5 +1,8 @@
 // The usage map that `download_models --auto` reads must pick exactly the
 // files each detector configuration loads (ObjectDetector.modelFilesFor).
+// The package library uses dart:ffi (OpenCV, LiteRT), so this runs on the VM.
+@TestOn('vm')
+library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:object_detection/object_detection.dart';

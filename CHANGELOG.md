@@ -25,6 +25,21 @@ downloaded at runtime, or from your own source.
   through `ObjectModels` (or its own copy) and use
   `ObjectDetection.createFromBuffer`.
 
+### Fixed
+
+* EfficientDet anchors now match MediaPipe; detection accuracy improves
+  substantially; box outputs change. The anchor generator used
+  `4 * 2^level / inputSize` as the base anchor side and `2^level / inputSize`
+  as the cell spacing; MediaPipe's anchors (the `FixedAnchor` list stored in
+  each model's metadata) use `3 / fm` and `1 / fm`, where `fm` is the feature
+  map size of the level. Boxes were too large and, on the coarsest level,
+  off-centre. On 1250 COCO val2017 images, person AP goes from 0.104 to 0.344
+  (Lite0) and from 0.113 to 0.437 (Lite2). Scores and classes are unchanged;
+  box coordinates, and so which boxes survive NMS, change.
+  `generateEfficientDetAnchors` and `generateEfficientDetAnchorsFlat` now
+  return those anchors (`anchorScale` defaults to 3.0 and is relative to the
+  feature map cell).
+
 ### New
 
 * `ObjectModels`, with four ways to get the files:

@@ -89,6 +89,19 @@ String _nameFor(ObjectDetectionModel m) {
 /// heap object plus one bounds-checked indirection per anchor; the flat buffer
 /// is a single allocation the hot loop can walk sequentially.
 ///
+/// The anchors are the ones MediaPipe uses for these models: MediaPipe's
+/// object detector reads them from the `FixedAnchor` list stored in each
+/// model's metadata, and this function reproduces that list exactly (same
+/// values, same order). Per level `l` from [minLevel] to [maxLevel], the
+/// feature map has `fm = ceil(imageSize / 2^l)` cells per side; each cell, row
+/// by row, gets [numScales] scales `2^(s / numScales)`, each with every aspect
+/// ratio `a` in [aspectRatios] (width / height). The anchor centre is
+/// `((x + 0.5) / fm, (y + 0.5) / fm)` and its size is
+/// `anchorScale / fm * 2^(s / numScales)` times `sqrt(a)` (width) or
+/// `1 / sqrt(a)` (height). This is the EfficientDet anchor generator with
+/// `anchorScale` 3 (the value for EfficientDet-Lite0 to Lite2) and the stride
+/// taken as `imageSize / fm`.
+///
 /// See [generateEfficientDetAnchors] for the nested-list view of the same data.
 Float32List generateEfficientDetAnchorsFlat({
   required int imageSize,
@@ -96,7 +109,7 @@ Float32List generateEfficientDetAnchorsFlat({
   int maxLevel = 7,
   int numScales = 3,
   List<double> aspectRatios = const [1.0, 2.0, 0.5],
-  double anchorScale = 4.0,
+  double anchorScale = 3.0,
 }) {
   int count = 0;
   for (int level = minLevel; level <= maxLevel; level++) {
@@ -107,21 +120,23 @@ Float32List generateEfficientDetAnchorsFlat({
   final Float32List anchors = Float32List(count * 4);
   int w = 0;
   for (int level = minLevel; level <= maxLevel; level++) {
-    final int stride = 1 << level;
-    final int featureSize = (imageSize / stride).ceil();
-    final double baseAnchorSize = anchorScale * stride.toDouble();
+    final int featureSize = (imageSize / (1 << level)).ceil();
+    // Normalized base side: anchorScale * stride / imageSize, with the
+    // stride taken as imageSize / featureSize (not 2^level, which differs
+    // when imageSize is not a multiple of 2^level, as for P7 at 320 and 448).
+    final double baseAnchorSize = anchorScale / featureSize;
     for (int y = 0; y < featureSize; y++) {
-      final double cy = (y + 0.5) * stride / imageSize;
+      final double cy = (y + 0.5) / featureSize;
       for (int x = 0; x < featureSize; x++) {
-        final double cx = (x + 0.5) * stride / imageSize;
+        final double cx = (x + 0.5) / featureSize;
         for (int s = 0; s < numScales; s++) {
           final double scale = math.pow(2, s / numScales).toDouble();
           for (final aspect in aspectRatios) {
             final double sqAspect = math.sqrt(aspect);
             anchors[w++] = cx;
             anchors[w++] = cy;
-            anchors[w++] = baseAnchorSize * scale * sqAspect / imageSize;
-            anchors[w++] = baseAnchorSize * scale / sqAspect / imageSize;
+            anchors[w++] = baseAnchorSize * scale * sqAspect;
+            anchors[w++] = baseAnchorSize * scale / sqAspect;
           }
         }
       }
@@ -147,7 +162,7 @@ List<List<double>> generateEfficientDetAnchors({
   int maxLevel = 7,
   int numScales = 3,
   List<double> aspectRatios = const [1.0, 2.0, 0.5],
-  double anchorScale = 4.0,
+  double anchorScale = 3.0,
 }) {
   final Float32List flat = generateEfficientDetAnchorsFlat(
     imageSize: imageSize,
@@ -187,20 +202,12 @@ cv.Mat testMatFromCameraFrame(CameraFrame frame, {int? maxDim}) =>
       frame.bytes,
     );
 
-/// Reads the bundled COCO labelmap (`labelmap.txt`) from package assets.
+/// Returns the COCO label map both models predict ([kObjectDetectionLabels]).
 ///
-/// Returns the list of label strings, indexable by class index. Some entries
-/// are placeholder `???` strings to keep alignment with the original COCO IDs.
-Future<List<String>> loadLabelMap() async {
-  final raw = await rootBundle.loadString(
-    'packages/object_detection/assets/models/$_labelMapAsset',
-  );
-  return raw
-      .split('\n')
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList(growable: false);
-}
+/// The list is indexable by class index. Some entries are placeholder `???`
+/// strings to keep alignment with the original COCO IDs. The labels are
+/// compiled into the package, so this never reads an asset or the network.
+Future<List<String>> loadLabelMap() async => kObjectDetectionLabels;
 
 /// Parses labelmap text content into a list of strings. Useful for tests and
 /// when label data has already been loaded from another source.

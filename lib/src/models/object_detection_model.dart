@@ -108,23 +108,33 @@ class ObjectDetection with _TfliteModelDisposable {
   /// Number of classes the model can detect (excluding placeholders).
   int get numClasses => _binding.numClasses;
 
-  /// Creates and initializes an object detection model from package assets.
+  /// Creates and initializes an object detection model on the calling
+  /// isolate.
   ///
   /// The [model] parameter selects which TFLite model variant to load.
   /// The [performanceConfig] enables hardware acceleration delegates.
+  ///
+  /// [models] says where the model file comes from. Null uses
+  /// [ObjectModels.bundled]: the files the app bundled with
+  /// `dart run object_detection:download_models`. Only the file for [model]
+  /// ([ObjectDetector.modelFilesFor]) is loaded. A file that cannot be loaded
+  /// throws an [ObjectModelException].
   static Future<ObjectDetection> create(
     ObjectDetectionModel model, {
     InterpreterOptions? options,
     PerformanceConfig? performanceConfig,
-  }) => _createWithLoader(
-    model: model,
-    load: (opts) => Interpreter.fromAsset(
-      'packages/object_detection/assets/models/${_nameFor(model)}',
-      options: opts,
-    ),
-    options: options,
-    performanceConfig: performanceConfig,
-  );
+    ObjectModels? models,
+  }) async {
+    _registerModelLicences();
+    final provider = models ?? ObjectModels.bundled();
+    final modelBytes = await provider.load(_nameFor(model));
+    return _createWithLoader(
+      model: model,
+      load: (opts) => Interpreter.fromBuffer(modelBytes, options: opts),
+      options: options,
+      performanceConfig: performanceConfig,
+    );
+  }
 
   /// Creates an object detection model from pre-loaded TFLite bytes.
   ///

@@ -80,7 +80,7 @@ void main() {
       )).buffer.asUint8List();
       final mat = cv.imdecode(jpeg, cv.IMREAD_COLOR);
       final modelBytes = (await rootBundle.load(
-        'packages/object_detection/assets/models/${testNameFor(model)}',
+        'assets/object_detection/models/${testNameFor(model)}',
       )).buffer.asUint8List();
 
       final int side = model == ObjectDetectionModel.efficientDetLite0

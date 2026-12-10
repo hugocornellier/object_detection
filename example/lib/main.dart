@@ -136,6 +136,58 @@ Future<void> _warmUp(ObjectDetector detector) async {
   }
 }
 
+/// Where the example gets its model files: the copies bundled with
+/// `dart run object_detection:download_models`, and a verified, cached
+/// download for any other file. One instance, so concurrent loads of a file
+/// share one download.
+final ObjectModels exampleModels = ObjectModels.bundledThenDownload();
+
+/// Progress of the model download in flight (0.0 to 1.0), or null when
+/// nothing is downloading. [ModelLoadingIndicator] shows it.
+final ValueNotifier<double?> modelDownloadFraction = ValueNotifier(null);
+
+/// Makes sure the files [model] needs are available (bundled, cached or
+/// downloaded now), reporting download progress to [modelDownloadFraction].
+Future<void> _ensureModelFiles(ObjectDetectionModel model) async {
+  final files = ObjectDetector.modelFilesFor(model: model);
+  if ((await exampleModels.missing(files)).isEmpty) return;
+  modelDownloadFraction.value = 0;
+  try {
+    await exampleModels.download(
+      files,
+      onProgress: (p) => modelDownloadFraction.value = p.fraction,
+    );
+  } finally {
+    modelDownloadFraction.value = null;
+  }
+}
+
+/// A spinner that turns into a progress bar while a model downloads.
+class ModelLoadingIndicator extends StatelessWidget {
+  const ModelLoadingIndicator({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double?>(
+      valueListenable: modelDownloadFraction,
+      builder: (context, fraction, _) {
+        if (fraction == null) return const CircularProgressIndicator();
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 220,
+              child: LinearProgressIndicator(value: fraction),
+            ),
+            const SizedBox(height: 8),
+            Text('Downloading model ${(fraction * 100).round()}%'),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// Builds an [ObjectDetector], falling back to the `Interpreter` engine if the
 /// `CompiledModel` engine cannot be created on this device.
 ///
@@ -146,10 +198,12 @@ Future<({ObjectDetector detector, bool useCompiledModel})> createDetector({
   required ObjectDetectionModel model,
   required bool useCompiledModel,
 }) async {
+  await _ensureModelFiles(model);
   try {
     final detector = await ObjectDetector.create(
       model: model,
       useCompiledModel: useCompiledModel,
+      models: exampleModels,
     );
     await _warmUp(detector);
     return (detector: detector, useCompiledModel: useCompiledModel);
@@ -161,6 +215,7 @@ Future<({ObjectDetector detector, bool useCompiledModel})> createDetector({
     final detector = await ObjectDetector.create(
       model: model,
       useCompiledModel: false,
+      models: exampleModels,
     );
     await _warmUp(detector);
     return (detector: detector, useCompiledModel: false);
@@ -838,7 +893,7 @@ class _StillImageScreenState extends State<StillImageScreen> {
                 if (_isLoading)
                   Container(
                     color: Colors.black26,
-                    child: const Center(child: CircularProgressIndicator()),
+                    child: const Center(child: ModelLoadingIndicator()),
                   ),
               ],
             ),
@@ -1310,7 +1365,7 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
     if (!_isInitialized || _cameraController == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Live Camera Detection')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: ModelLoadingIndicator()),
       );
     }
 
@@ -1831,7 +1886,7 @@ class _VideoFileScreenState extends State<VideoFileScreen> {
           if (!_isInitialized)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: ModelLoadingIndicator()),
             ),
           if (_errorMessage != null)
             Card(

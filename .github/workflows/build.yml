@@ -101,7 +101,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       # A corrupt NDK download fails every later Gradle build, so purge the
@@ -164,7 +171,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Build iOS (no codesign)
@@ -206,7 +220,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Build macOS
@@ -276,7 +297,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Build Linux
@@ -341,7 +369,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Build Windows

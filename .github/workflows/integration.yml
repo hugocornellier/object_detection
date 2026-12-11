@@ -78,7 +78,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models --models efficientdet_lite0.tflite
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models --models efficientdet_lite0.tflite && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite)" = "assets/object_detection/models/efficientdet_lite0.tflite"
 
       # The detector needs FFI, so the example cannot run on the web; this
@@ -161,7 +168,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       # Due to a Flutter macOS test runner bug, tests must be run one file
@@ -253,7 +267,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       # A corrupt NDK download ("Error reading Zip content") fails the Gradle
@@ -451,7 +472,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Boot iOS simulator
@@ -591,7 +619,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       - name: Start Xvfb
@@ -675,7 +710,14 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run object_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs), so try 3 times.
+          for try in 1 2 3; do
+            dart run object_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/object_detection/models/*.tflite | wc -l)" -eq 2
 
       # One file at a time: running several together hits "Error waiting

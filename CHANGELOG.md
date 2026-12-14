@@ -23,6 +23,7 @@
   flags and how `--auto` decides, every `ObjectModels.download()` option, the cache
   folder on each platform, every error reason with what to do, and the
   platform notes.
+* Depends on `flutter_litert` ^4.4.0.
 
 ## 2.0.0
 

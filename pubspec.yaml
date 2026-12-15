@@ -1,5 +1,5 @@
 name: object_detection
-description: "On-device object detection using MediaPipe EfficientDet-Lite models in LiteRT (formerly TensorFlow Lite) format. 80 COCO classes. Models are bundled at build time or downloaded at runtime."
+description: "On-device object detection (80 COCO classes) using MediaPipe EfficientDet-Lite models in LiteRT (formerly TensorFlow Lite) format, bundled or downloaded at runtime."
 version: 2.0.1
 
 repository: https://github.com/hugocornellier/object_detection

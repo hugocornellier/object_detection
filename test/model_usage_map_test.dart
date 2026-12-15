@@ -4,9 +4,9 @@
 @TestOn('vm')
 library;
 
+import 'package:flutter_litert/model_loading_manifest.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:object_detection/object_detection.dart';
-import 'package:object_detection/src/model_loading/core/model_usage_scanner.dart';
 import 'package:object_detection/src/model_loading/object_detection_model_manifest.dart';
 
 List<String> _sorted(Iterable<String> files) => files.toList()..sort();

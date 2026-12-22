@@ -203,8 +203,11 @@ jobs:
             # Flutter desktop integration tests may exit non-zero even when
             # all tests pass (app process teardown issue). Check the actual
             # test output instead of relying on the exit code alone.
-            if echo "$OUTPUT" | grep -q "Some tests failed" || \
-               ! echo "$OUTPUT" | grep -qE "(All tests passed|[0-9]+ tests? passed)"; then
+            # Require a non-zero pass count and no failure marker: the GitHub
+            # reporter prints "0 tests passed, 1 failed." for a file that never
+            # built, and never prints "Some tests failed".
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" <<< "$OUTPUT" || \
+               ! grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" <<< "$OUTPUT"; then
               FAILED+=("$f")
               echo "::error::FAILED: $f"
             fi
@@ -342,11 +345,11 @@ jobs:
           # output instead of relying on the exit code.
           script: |
             flutter test integration_test/object_detection_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android.log"
             flutter test integration_test/model_loading_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android-ml.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android-ml.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android-ml.log"
 
       # A corrupt NDK download ("Archive is not a ZIP archive") leaves a broken
       # NDK folder that fails every later Gradle build, so a plain retry fails
@@ -375,11 +378,11 @@ jobs:
           # output instead of relying on the exit code.
           script: |
             flutter test integration_test/object_detection_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android.log"
             flutter test integration_test/model_loading_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android-ml.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android-ml.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android-ml.log"
 
       - name: Purge Android NDK before retry (attempt 3)
         continue-on-error: true
@@ -402,11 +405,11 @@ jobs:
           # output instead of relying on the exit code.
           script: |
             flutter test integration_test/object_detection_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android.log"
             flutter test integration_test/model_loading_integration_test.dart -d emulator-5554 2>&1 | tee "$RUNNER_TEMP/android-ml.log"
-            if grep -q "Some tests failed" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/android-ml.log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/android-ml.log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/android-ml.log"
 
   integration-ios:
     name: Integration iOS (${{ matrix.flutter-channel }})
@@ -646,8 +649,8 @@ jobs:
           for f in object_detection_integration_test.dart model_loading_integration_test.dart; do
             log="$RUNNER_TEMP/linux-${f%.dart}.log"
             flutter test "integration_test/$f" -d linux 2>&1 | tee "$log" || true
-            if grep -q "Some tests failed" "$log"; then exit 1; fi
-            grep -qE "(All tests passed|[0-9]+ tests? passed)" "$log"
+            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$log"; then exit 1; fi
+            grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$log"
           done
 
   integration-windows:

@@ -22,8 +22,9 @@ import 'package:flutter_litert/model_loading.dart';
 import 'package:object_detection/src/model_loading/object_detection_model_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
+
+import 'web_test_reporting.dart';
 
 /// The one file the harness bundles.
 const String bundledFile = 'efficientdet_lite0.tflite';
@@ -68,7 +69,7 @@ void expectVerified(String name, Uint8List bytes) {
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  reportTestsToDriver();
 
   Future<void> clearDownloads() => ObjectModels.download().clearCache();
 

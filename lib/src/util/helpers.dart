@@ -314,6 +314,7 @@ ImageTensor convertImageToTensor(
   final int inW = src.cols;
   final int inH = src.rows;
 
+  _checkScaledSize(inW, inH, inW, inH);
   final LetterboxParams lbp = computeLetterboxParams(
     srcWidth: inW,
     srcHeight: inH,

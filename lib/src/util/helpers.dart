@@ -271,6 +271,27 @@ Float32List bgrMatToSignedFloat32(
   }
 }
 
+/// Decodes encoded image [bytes] to a BGR [cv.Mat]. An empty Mat means that
+/// they are not an image OpenCV can read.
+///
+/// Empty [bytes] never reach OpenCV, which throws a C++ exception for them.
+/// With the Linux engine of Flutter 3.50 any C++ exception ends the whole app,
+/// see https://github.com/flutter/flutter/issues/196402.
+cv.Mat _decodeImageBytes(Uint8List bytes) =>
+    bytes.isEmpty ? cv.Mat.empty() : cv.imdecode(bytes, cv.IMREAD_COLOR);
+
+/// Throws a [StateError] when an image of [width] x [height] pixels cannot be
+/// scaled to [newWidth] x [newHeight]: it is empty, or so thin that its short
+/// side would become 0 pixels. `cv.resize` refuses both with a C++ exception
+/// (see [_decodeImageBytes]).
+void _checkScaledSize(int width, int height, int newWidth, int newHeight) {
+  if (width < 1 || height < 1 || newWidth < 1 || newHeight < 1) {
+    throw StateError(
+      'The image is empty or too thin: $width x $height pixels.',
+    );
+  }
+}
+
 /// Converts a cv.Mat image to a normalized float32 tensor with letterboxing.
 ///
 /// Performs aspect-preserving resize with black padding and normalizes pixel
@@ -279,6 +300,9 @@ Float32List bgrMatToSignedFloat32(
 ///
 /// Pass [buffer] to write into a caller-owned tensor and avoid allocating a
 /// fresh `outW * outH * 3` [Float32List] on every frame.
+///
+/// Throws a [StateError] when [src] is empty, or so thin that its short side
+/// would become 0 pixels.
 ///
 /// The input cv.Mat is NOT disposed by this function.
 ImageTensor convertImageToTensor(
@@ -290,12 +314,14 @@ ImageTensor convertImageToTensor(
   final int inW = src.cols;
   final int inH = src.rows;
 
+  _checkScaledSize(inW, inH, inW, inH);
   final LetterboxParams lbp = computeLetterboxParams(
     srcWidth: inW,
     srcHeight: inH,
     targetWidth: outW,
     targetHeight: outH,
   );
+  _checkScaledSize(inW, inH, lbp.newWidth, lbp.newHeight);
 
   // Skip the resize when the source already matches the target geometry, and
   // skip the border copy when the letterbox is degenerate (square source into

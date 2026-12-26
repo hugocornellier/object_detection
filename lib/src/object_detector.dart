@@ -197,13 +197,15 @@ class ObjectDetector {
   }) async {
     _requireReady();
     _validateOptions(options);
-    final List<dynamic> result = await _sendDetectionRequest<List<dynamic>>(
-      'detect',
-      {
+    final List<dynamic> result;
+    try {
+      result = await _sendDetectionRequest<List<dynamic>>('detect', {
         'bytes': TransferableTypedData.fromList([imageBytes]),
         'options': options.toMap(),
-      },
-    );
+      });
+    } catch (e) {
+      rethrowOrFormatException(e, imageBytes);
+    }
     return _deserializeResults(result);
   }
 
@@ -416,6 +418,9 @@ class ObjectDetector {
 
   /// Decodes a [CameraFrame] message into a 3-channel BGR [cv.Mat] inside the
   /// detection isolate. Op ordering is tuned to keep big buffers small.
+  ///
+  /// Throws a [StateError] when the frame has no pixels, or is so thin that
+  /// scaling it to `maxDim` would make its short side 0 pixels.
   static cv.Mat _matFromCameraFrameMessage(Map message, Uint8List bytes) {
     final int width = message['width'] as int;
     final int height = message['height'] as int;
@@ -424,6 +429,7 @@ class ObjectDetector {
         CameraFrameConversion.values[message['conversion'] as int];
     final int? rotationIndex = message['rotation'] as int?;
     final int? maxDim = message['maxDim'] as int?;
+    _checkScaledSize(width, height, width, height);
 
     int? rotateFlag() {
       if (rotationIndex == null) return null;
@@ -434,13 +440,17 @@ class ObjectDetector {
       };
     }
 
+    cv.Mat shrink(cv.Mat m, int maxDim) {
+      final double scale = maxDim / (m.cols > m.rows ? m.cols : m.rows);
+      final int width = (m.cols * scale).toInt();
+      final int height = (m.rows * scale).toInt();
+      _checkScaledSize(m.cols, m.rows, width, height);
+      return cv.resize(m, (width, height), interpolation: cv.INTER_LINEAR);
+    }
+
     cv.Mat maybeResize(cv.Mat m) {
       if (maxDim == null || (m.cols <= maxDim && m.rows <= maxDim)) return m;
-      final double scale = maxDim / (m.cols > m.rows ? m.cols : m.rows);
-      final resized = cv.resize(m, (
-        (m.cols * scale).toInt(),
-        (m.rows * scale).toInt(),
-      ), interpolation: cv.INTER_LINEAR);
+      final resized = shrink(m, maxDim);
       m.dispose();
       return resized;
     }
@@ -468,13 +478,7 @@ class ObjectDetector {
 
         if (maxDim != null &&
             (current.cols > maxDim || current.rows > maxDim)) {
-          final double scale =
-              maxDim /
-              (current.cols > current.rows ? current.cols : current.rows);
-          final resized = cv.resize(current, (
-            (current.cols * scale).toInt(),
-            (current.rows * scale).toInt(),
-          ), interpolation: cv.INTER_LINEAR);
+          final resized = shrink(current, maxDim);
           if (!identical(current, bgraOrRgba)) current.dispose();
           current = resized;
         }
@@ -618,7 +622,11 @@ class ObjectDetector {
               'ObjectDetectorCore not initialized in isolate',
             );
           }
-          final mat = cv.imdecode(_extractBytes(message), cv.IMREAD_COLOR);
+          final mat = _decodeImageBytes(_extractBytes(message));
+          if (mat.isEmpty) {
+            mat.dispose();
+            throwDecodeFailure();
+          }
           return runDetect(c, mat, parseOptions(message));
         },
         'detectMat': (message) {
